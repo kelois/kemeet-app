@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { BookOpen, Calendar, FileText, Sparkles, ChevronDown, ChevronUp, CheckCircle2, ListTodo, Trash2, Globe2, RotateCcw, Edit2, Save } from 'lucide-react';
 
-export default function History({ historyData, onDeleteHistory, onUpdateHistory, groups, onShareToGroup }) {
+export default function History({ historyData, onDeleteHistory, onUpdateHistory, groups, onShareToGroup, currentUser }) {
   const [expandedId, setExpandedId] = useState(null);
   const [targetLang, setTargetLang] = useState('Malay');
   const [isTranslating, setIsTranslating] = useState(false);
@@ -10,7 +10,10 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
   const [editingTranscriptId, setEditingTranscriptId] = useState(null);
   const [editTranscriptString, setEditTranscriptString] = useState('');
 
-  //Added dynamic API URL
+  // ⭐ THE FIX: Only allow sharing to groups the user is actually in
+  const userName = currentUser ? (currentUser.displayName || currentUser.email.split('@')[0]) : 'Guest';
+  const userGroups = groups ? groups.filter(g => g.members.includes(userName)) : [];
+
   const API_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:5000';
 
   const toggleExpand = (id) => {
@@ -26,7 +29,6 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
 
     setIsTranslating(true);
     try {
-      //Using API_URL
       const response = await fetch(`${API_URL}/api/translate`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, 
         body: JSON.stringify({ text: meeting.originalTranscript, targetLanguage: targetLang }),
@@ -103,17 +105,23 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
                        <div style={{ marginBottom: '32px' }}>
                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
                            <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#1e293b', fontSize: '1.1rem', margin: 0 }}><Sparkles size={18} color="#7e22ce" /> AI Insights</h4>
-                           <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                             <select id={`share-${meeting.id}`} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', outline: 'none', background: '#f8fafc', color: '#475569', fontWeight: '600', cursor: 'pointer' }}>
-                               {groups && groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-                             </select>
-                             <button onClick={() => {
-                               const groupId = document.getElementById(`share-${meeting.id}`).value;
-                               onShareToGroup(groupId, meeting);
-                             }} style={{ background: '#4a154b', color: 'white', border: 'none', padding: '6px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>
-                               Share to Chat
-                             </button>
-                           </div>
+                           
+                           {/* ⭐ THE FIX: Safely hide dropdown if user has no groups */}
+                           {userGroups.length > 0 ? (
+                             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                               <select id={`share-${meeting.id}`} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', outline: 'none', background: '#f8fafc', color: '#475569', fontWeight: '600', cursor: 'pointer' }}>
+                                 {userGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                               </select>
+                               <button onClick={() => {
+                                 const groupId = document.getElementById(`share-${meeting.id}`).value;
+                                 onShareToGroup(groupId, meeting);
+                               }} style={{ background: '#4a154b', color: 'white', border: 'none', padding: '6px 16px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>
+                                 Share to Chat
+                               </button>
+                             </div>
+                           ) : (
+                             <span style={{ fontSize: '0.85rem', color: '#94a3b8', fontStyle: 'italic' }}>Join a group to share</span>
+                           )}
                          </div>
 
                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '16px' }}>
@@ -152,7 +160,7 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
                           <option value="Mandarin">Mandarin</option>
                         </select>
                         <button onClick={() => handleTranslate(meeting)} disabled={isTranslating || editingTranscriptId === meeting.id} style={{ background: '#4a154b', color: 'white', border: 'none', padding: '4px 10px', borderRadius: '6px', cursor: (isTranslating || editingTranscriptId === meeting.id) ? 'not-allowed' : 'pointer', opacity: editingTranscriptId === meeting.id ? 0.5 : 1 }}>{isTranslating ? '...' : 'Translate'}</button>
-                        <button onClick={() => handleRestore(meeting)} title="Restore Original" disabled={editingTranscriptId === meeting.id} style={{ background: '#e2e8f0', border: 'none', padding: '4px', borderRadius: '6px', cursor: editingTranscriptId === meeting.id ? 'not-allowed' : 'pointer', opacity: editingTranscriptId === meeting.id ? 0.5 : 1 }}><RotateCcw size={16} /></button>
+                        <button onClick={() => handleRestore(meeting)} title="Restore Original" disabled={editingTranscriptId === meeting.id} style={{ background: '#e2e8f0', border: 'none', padding: '4px', borderRadius: '6px', cursor: editingTranscriptId === meeting.id ? 'not-allowed' : 'pointer', opacity: editingTranscriptId === meeting.id ? 0.5 : 1 }}><RotateCcw size={18} /></button>
                       </div>
                     </div>
                     

@@ -18,10 +18,12 @@ function App() {
   const [currentTab, setCurrentTab] = useState('Studio');
   const [currentUser, setCurrentUser] = useState(null);
   
+  // PRIVATE STATES
   const [globalTasks, setGlobalTasks] = useState([]);
   const [meetingHistory, setMeetingHistory] = useState([]);
   const [globalMeetings, setGlobalMeetings] = useState([]); 
   
+  // PUBLIC STATES
   const [groups, setGroups] = useState([]);
   const [groupChats, setGroupChats] = useState({});
   const [sharedGroupMeetings, setSharedGroupMeetings] = useState({});
@@ -120,24 +122,32 @@ function App() {
       <div className="global-blob-1" />
       <div className="global-blob-2" />
       <Sidebar currentTab={currentTab} setCurrentTab={setCurrentTab} />
+      
       <div className="main-content">
         <Navbar setCurrentTab={setCurrentTab} currentTab={currentTab} currentUser={currentUser} />
+        
         <div className="main-scroll-area">
           <div className="tab-pane fade-in" style={{ display: currentTab === 'Studio' ? 'block' : 'none' }}>
             <AudioRecorder onNewTasks={handleAddAITasks} onSaveHistory={h => updateHistory(p => [h, ...p])} onUpdateHistory={handleUpdateHistory} />
           </div>
+
           <div className="tab-pane fade-in" style={{ display: currentTab === 'History' ? 'block' : 'none' }}>
-            <History historyData={meetingHistory} onDeleteHistory={handleDeleteHistory} onUpdateHistory={handleUpdateHistory} groups={groups} onShareToGroup={handleShareToGroup} />
+            {/* Passed currentUser to History */}
+            <History historyData={meetingHistory} onDeleteHistory={handleDeleteHistory} onUpdateHistory={handleUpdateHistory} groups={groups} onShareToGroup={handleShareToGroup} currentUser={currentUser} />
           </div>
+
           <div className="tab-pane fade-in" style={{ display: currentTab === 'Schedule' ? 'block' : 'none' }}>
             <Schedule meetings={globalMeetings} setMeetings={updateMeetings} groups={groups} sharedGroupMeetings={sharedGroupMeetings} setSharedGroupMeetings={updateSharedMeetings} currentUser={currentUser} />
           </div>
+
           <div className="tab-pane fade-in" style={{ display: currentTab === 'Tasks' ? 'block' : 'none' }}>
             <Tasks tasks={globalTasks} setTasks={updateTasks} />
           </div>
+
           <div className="tab-pane fade-in" style={{ display: currentTab === 'Groups' ? 'block' : 'none' }}>
             <Groups groups={groups} setGroups={updateGroupsList} chats={groupChats} setChats={updateGroupChats} sharedGroupMeetings={sharedGroupMeetings} personalMeetings={globalMeetings} setPersonalMeetings={updateMeetings} currentUser={currentUser} />
           </div>
+
           <div className="tab-pane fade-in" style={{ display: currentTab === 'Profile' ? 'block' : 'none' }}>
             <Profile currentUser={currentUser} />
           </div>

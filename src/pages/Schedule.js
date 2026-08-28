@@ -13,18 +13,18 @@ export default function Schedule({ meetings, setMeetings, groups, sharedGroupMee
   const [editingId, setEditingId] = useState(null);
   const userName = currentUser ? (currentUser.displayName || currentUser.email.split('@')[0]) : 'Guest';
 
+  // ⭐ THE FIX: Only show groups the user is actually a member of!
+  const userGroups = groups ? groups.filter(g => g.members.includes(userName)) : [];
+
   const handleSchedule = (e) => {
     e.preventDefault();
     if (!title || !date || !startTime) return;
 
-    // Find the ID of the group selected
     const targetGroupId = group ? groups.find(g => g.name === group)?.id : null;
 
     if (editingId) {
-      // Update Private
       setMeetings(meetings.map(m => m.id === editingId ? { ...m, title, date, startTime, endTime, group, link } : m));
       
-      // ⭐ Update Public Group Schedule
       if (targetGroupId) {
         const groupList = sharedGroupMeetings[targetGroupId] || [];
         const exists = groupList.some(m => m.id === editingId);
@@ -38,11 +38,9 @@ export default function Schedule({ meetings, setMeetings, groups, sharedGroupMee
         }));
       }
     } else {
-      // Create Private
       const newMeeting = { id: Date.now(), title, date, startTime, endTime, group, link, author: userName };
       setMeetings([...meetings, newMeeting]);
       
-      // ⭐ Broadcast to Public Group Schedule
       if (targetGroupId) {
         const groupList = sharedGroupMeetings[targetGroupId] || [];
         setSharedGroupMeetings(prev => ({
@@ -150,10 +148,11 @@ export default function Schedule({ meetings, setMeetings, groups, sharedGroupMee
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '0.875rem', fontWeight: '600', color: '#475569', marginBottom: '8px' }}>Group</label>
-              <select value={group} onChange={e => setGroup(e.target.value)} 
-                      className="sched-input" style={{ width: '100%', background: '#f8fafc', border: '1px solid transparent', borderRadius: '12px', padding: '14px 16px', fontSize: '0.95rem', color: '#1e293b', boxSizing: 'border-box', cursor: 'pointer' }}>
-                <option value="" disabled>Select a group...</option>
-                {groups && groups.map(g => <option key={g.id} value={g.name}>{g.name}</option>)}
+              <select value={group} onChange={e => setGroup(e.target.value)} disabled={userGroups.length === 0}
+                      className="sched-input" style={{ width: '100%', background: '#f8fafc', border: '1px solid transparent', borderRadius: '12px', padding: '14px 16px', fontSize: '0.95rem', color: '#1e293b', boxSizing: 'border-box', cursor: userGroups.length === 0 ? 'not-allowed' : 'pointer' }}>
+                <option value="" disabled>{userGroups.length === 0 ? 'Join a group first...' : 'Select a group...'}</option>
+                {/* ⭐ THE FIX: Map over userGroups instead of global groups */}
+                {userGroups.map(g => <option key={g.id} value={g.name}>{g.name}</option>)}
               </select>
             </div>
             <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
