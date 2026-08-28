@@ -10,6 +10,9 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
   const [editingTranscriptId, setEditingTranscriptId] = useState(null);
   const [editTranscriptString, setEditTranscriptString] = useState('');
 
+  //Added dynamic API URL
+  const API_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:5000';
+
   const toggleExpand = (id) => {
     setExpandedId(expandedId === id ? null : id);
     setEditingTranscriptId(null); 
@@ -23,7 +26,8 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
 
     setIsTranslating(true);
     try {
-      const response = await fetch('http://localhost:5000/api/translate', {
+      //Using API_URL
+      const response = await fetch(`${API_URL}/api/translate`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, 
         body: JSON.stringify({ text: meeting.originalTranscript, targetLanguage: targetLang }),
       });

@@ -25,6 +25,9 @@ export default function AudioRecorder({ onNewTasks, onSaveHistory, onUpdateHisto
 
   const [activeResultTab, setActiveResultTab] = useState('transcript');
 
+  //  Added dynamic API URL
+  const API_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:5000';
+
   const mediaRecorderRef = useRef(null);
   const micStreamRef = useRef(null);
   const systemStreamRef = useRef(null);
@@ -102,7 +105,8 @@ export default function AudioRecorder({ onNewTasks, onSaveHistory, onUpdateHisto
   const uploadToBackend = async (formData, filename) => {
     setStatusMessage('Processing & transcribing audio...'); setIsLoading(true);
     try {
-      const response = await fetch('http://localhost:5000/api/transcribe', { method: 'POST', body: formData });
+      // Using API_URL
+      const response = await fetch(`${API_URL}/api/transcribe`, { method: 'POST', body: formData });
       const data = await response.json();
       if (response.ok) { 
         setOriginalTranscript(data.text);
@@ -125,7 +129,8 @@ export default function AudioRecorder({ onNewTasks, onSaveHistory, onUpdateHisto
     if (!displayTranscript) return;
     setStatusMessage('AI is analyzing the transcript...'); setIsSummarizing(true);
     try {
-      const response = await fetch('http://localhost:5000/api/summarize', {
+      // Using API_URL
+      const response = await fetch(`${API_URL}/api/summarize`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript: displayTranscript }),
       });
       const data = await response.json();
@@ -152,7 +157,8 @@ export default function AudioRecorder({ onNewTasks, onSaveHistory, onUpdateHisto
 
     setIsTranslating(true); setStatusMessage(`Translating transcript to ${targetLang}...`);
     try {
-      const response = await fetch('http://localhost:5000/api/translate', {
+      // Using API_URL
+      const response = await fetch(`${API_URL}/api/translate`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: originalTranscript, targetLanguage: targetLang }),
       });
       const data = await response.json();
