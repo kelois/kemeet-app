@@ -6,7 +6,10 @@ const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
 const ffmpeg = require('fluent-ffmpeg');
+const ffmpegInstaller = require('@ffmpeg-installer/ffmpeg');
 const Groq = require('groq-sdk'); 
+
+ffmpeg.setFfmpegPath(ffmpegInstaller.path);
 
 const app = express();
 const port = process.env.PORT || 5000;
