@@ -18,12 +18,13 @@ function App() {
   const [currentTab, setCurrentTab] = useState('Studio');
   const [currentUser, setCurrentUser] = useState(null);
   
-  // PRIVATE STATES
+  // ⭐ NEW: Controls the mobile sidebar
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  
   const [globalTasks, setGlobalTasks] = useState([]);
   const [meetingHistory, setMeetingHistory] = useState([]);
   const [globalMeetings, setGlobalMeetings] = useState([]); 
   
-  // PUBLIC STATES
   const [groups, setGroups] = useState([]);
   const [groupChats, setGroupChats] = useState({});
   const [sharedGroupMeetings, setSharedGroupMeetings] = useState({});
@@ -121,10 +122,13 @@ function App() {
     <div className="app-container">
       <div className="global-blob-1" />
       <div className="global-blob-2" />
-      <Sidebar currentTab={currentTab} setCurrentTab={setCurrentTab} />
+      
+      {/* ⭐ Passed the sidebar states down */}
+      <Sidebar currentTab={currentTab} setCurrentTab={setCurrentTab} isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
       
       <div className="main-content">
-        <Navbar setCurrentTab={setCurrentTab} currentTab={currentTab} currentUser={currentUser} />
+        {/* ⭐ Passed the toggle function to Navbar */}
+        <Navbar setCurrentTab={setCurrentTab} currentTab={currentTab} currentUser={currentUser} onMenuClick={() => setIsSidebarOpen(true)} />
         
         <div className="main-scroll-area">
           <div className="tab-pane fade-in" style={{ display: currentTab === 'Studio' ? 'block' : 'none' }}>
@@ -132,7 +136,6 @@ function App() {
           </div>
 
           <div className="tab-pane fade-in" style={{ display: currentTab === 'History' ? 'block' : 'none' }}>
-            {/* Passed currentUser to History */}
             <History historyData={meetingHistory} onDeleteHistory={handleDeleteHistory} onUpdateHistory={handleUpdateHistory} groups={groups} onShareToGroup={handleShareToGroup} currentUser={currentUser} />
           </div>
 

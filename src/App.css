@@ -11,7 +11,6 @@
   --glass-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.05);
 }
 
-/* ⭐ FIX 1: Sleek Custom Scrollbar (Hides the ugly gray Windows scrollbar) */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.15); border-radius: 10px; }
@@ -23,14 +22,13 @@ body {
   background-color: var(--bg-primary);
   color: var(--text-dark);
   -webkit-font-smoothing: antialiased;
-  overflow: hidden; /* Stops the outer double scrollbar! */
+  overflow: hidden; 
 }
 
-/* Global App Container with Background Blobs */
 .app-container {
   display: flex;
   height: 100vh;
-  width: 100%; /* ⭐ FIX 2: Changed from 100vw to 100% to stop horizontal scrolling */
+  width: 100%; 
   position: relative;
   background: linear-gradient(135deg, #fdfbfd 0%, #f3e8ff 100%);
 }
@@ -45,164 +43,140 @@ body {
   background: #ffb7b2; border-radius: 50%; filter: blur(120px); opacity: 0.4; z-index: 0; pointer-events: none;
 }
 
-/* Sidebar Styling */
+/* =========================================
+   ⭐ DYNAMIC SIDEBAR (Mobile Slide-out)
+========================================= */
 .sidebar {
+  position: fixed;
+  top: 0; left: 0; bottom: 0;
   width: 260px;
-  background: rgba(255, 255, 255, 0.4);
+  background: rgba(255, 255, 255, 0.85); /* More solid on mobile for readability */
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-right: 1px solid var(--glass-border);
   display: flex;
   flex-direction: column;
   padding: 2rem 1.5rem;
-  z-index: 10;
-  box-shadow: 2px 0 10px rgba(0,0,0,0.02);
+  z-index: 1000; /* Pop above everything on mobile */
+  box-shadow: 2px 0 20px rgba(0,0,0,0.1);
+  transform: translateX(-100%); /* Hidden by default on mobile */
+  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sidebar.open {
+  transform: translateX(0); /* Slide in */
+}
+
+/* Dark overlay behind sidebar on mobile */
+.sidebar-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.4);
+  backdrop-filter: blur(2px);
+  z-index: 999;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+
+.sidebar-overlay.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mobile-close-btn {
+  display: block;
+  background: none; border: none; color: var(--text-light); cursor: pointer;
+  margin-left: auto; padding: 0.5rem; border-radius: 0.5rem;
+}
+
+.mobile-close-btn:hover { background: rgba(0,0,0,0.05); }
+
+.mobile-menu-btn {
+  display: block;
+  background: none; border: none; color: var(--text-dark); cursor: pointer; 
+  padding: 0.5rem; border-radius: 0.5rem; transition: all 0.2s;
+}
+.mobile-menu-btn:hover { background: rgba(0,0,0,0.05); }
+
+/* Desktop Overrides for Sidebar */
+@media (min-width: 1024px) {
+  .sidebar {
+    position: relative;
+    transform: translateX(0); /* Always visible */
+    box-shadow: 2px 0 10px rgba(0,0,0,0.02);
+    background: rgba(255, 255, 255, 0.4);
+    z-index: 10;
+  }
+  .sidebar-overlay { display: none; }
+  .mobile-close-btn { display: none; }
+  .mobile-menu-btn { display: none; }
 }
 
 .sidebar-logo {
-  font-size: 1.75rem;
-  font-weight: 800;
-  color: var(--accent-purple);
-  margin-bottom: 2.5rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  letter-spacing: -0.02em;
+  font-size: 1.75rem; font-weight: 800; color: var(--accent-purple);
+  margin-bottom: 2.5rem; display: flex; align-items: center; gap: 0.5rem; letter-spacing: -0.02em;
 }
 
 .sidebar nav { display: flex; flex-direction: column; gap: 0.5rem; }
 
 .sidebar-link {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.875rem 1rem;
-  color: var(--text-light);
-  text-decoration: none;
-  border-radius: 0.75rem;
-  font-weight: 600;
-  font-size: 0.95rem;
-  transition: all 0.2s ease;
+  display: flex; align-items: center; gap: 0.75rem; padding: 0.875rem 1rem;
+  color: var(--text-light); text-decoration: none; border-radius: 0.75rem;
+  font-weight: 600; font-size: 0.95rem; transition: all 0.2s ease;
 }
 
-.sidebar-link:hover {
-  background: rgba(255, 255, 255, 0.6);
-  color: var(--accent-purple);
-}
-
-.sidebar-link.active {
-  background: #ffffff;
-  color: var(--accent-purple);
-  box-shadow: 0 4px 10px rgba(0,0,0,0.03);
-  border: 1px solid var(--glass-border);
-}
+.sidebar-link:hover { background: rgba(255, 255, 255, 0.6); color: var(--accent-purple); }
+.sidebar-link.active { background: #ffffff; color: var(--accent-purple); box-shadow: 0 4px 10px rgba(0,0,0,0.03); border: 1px solid var(--glass-border); }
 
 /* Navbar Styling */
 .navbar {
-  height: 80px;
-  background: rgba(255, 255, 255, 0.3);
-  backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--glass-border);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 2rem;
-  z-index: 10;
+  height: 80px; background: rgba(255, 255, 255, 0.3); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--glass-border); display: flex; align-items: center;
+  justify-content: space-between; padding: 0 1.5rem; z-index: 10;
 }
+@media (min-width: 640px) { .navbar { padding: 0 2rem; } }
 
 .main-content {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  z-index: 10;
-  position: relative;
-  overflow: hidden; /* ⭐ FIX 3: Changed from auto to hidden. Only the scroll-area below should scroll. */
+  flex: 1; display: flex; flex-direction: column; z-index: 10;
+  position: relative; overflow: hidden; 
 }
 
 .main-scroll-area {
-  flex: 1;
-  overflow-y: auto; /* This is the ONLY scrollbar we want */
-  overflow-x: hidden;
-  padding: 2rem;
+  flex: 1; overflow-y: auto; overflow-x: hidden; padding: 1.5rem;
 }
+@media (min-width: 640px) { .main-scroll-area { padding: 2rem; } }
 
-/* Glass Panels used across all pages */
 .glass-panel {
-  background: var(--glass-bg);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--glass-shadow);
-  border-radius: 1.5rem;
-  padding: 2rem;
+  background: var(--glass-bg); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+  border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow);
+  border-radius: 1.5rem; padding: 1.5rem;
 }
+@media (min-width: 640px) { .glass-panel { padding: 2rem; } }
 
-/* Primary Button */
+/* Dynamic Buttons */
 .btn-primary {
-  background: var(--accent-purple);
-  color: white;
-  border: none;
-  border-radius: 0.75rem;
-  padding: 0.875rem 1.5rem;
-  font-weight: 600;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: all 0.2s;
+  background: var(--accent-purple); color: white; border: none; border-radius: 0.75rem;
+  padding: 0.875rem 1.5rem; font-weight: 600; font-size: 1rem; cursor: pointer;
+  transition: all 0.2s; display: flex; align-items: center; justify-content: center;
+  gap: 0.5rem; font-family: 'Inter', sans-serif; white-space: nowrap;
+}
+.btn-primary:hover:not(:disabled) { background: #3a103b; transform: translateY(-2px); box-shadow: 0 6px 16px rgba(74, 21, 75, 0.2); }
+.btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.btn-danger { background: #e11d48; }
+.btn-danger:hover:not(:disabled) { background: #be123c; box-shadow: 0 6px 16px rgba(225, 29, 72, 0.2); }
+
+/* Animations & Form Dynamism */
+.fade-in { animation: fadeInSlideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+@keyframes fadeInSlideUp { 0% { opacity: 0; transform: translateY(15px); } 100% { opacity: 1; transform: translateY(0); } }
+
+select, input { transition: all 0.25s ease-in-out; max-width: 100%; }
+select:focus, input:focus { transform: translateY(-1px); }
+
+/* ⭐ FIX: Dynamic flex wrapping for forms and buttons */
+.dynamic-flex-wrap {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  font-family: 'Inter', sans-serif;
-}
-
-.btn-primary:hover:not(:disabled) {
-  background: #3a103b;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(74, 21, 75, 0.2);
-}
-
-.btn-primary:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.btn-danger {
-  background: #e11d48;
-}
-.btn-danger:hover:not(:disabled) {
-  background: #be123c;
-  box-shadow: 0 6px 16px rgba(225, 29, 72, 0.2);
-}
-
-/* =========================================
-   UI DYNAMISM & ANIMATIONS
-========================================= */
-
-/* Smooth fade-in when clicking tabs */
-.fade-in {
-  animation: fadeInSlideUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes fadeInSlideUp {
-  0% { opacity: 0; transform: translateY(15px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-
-/* Enhancing inputs and dropdowns globally */
-select, input {
-  transition: all 0.25s ease-in-out;
-}
-
-select:focus, input:focus {
-  transform: translateY(-1px);
-}
-
-/* Glass panel glow effect on hover */
-.glass-panel {
-  transition: box-shadow 0.3s ease, border-color 0.3s ease;
-}
-
-.glass-panel:hover {
-  box-shadow: 0 12px 40px 0 rgba(31, 38, 135, 0.08);
-  border-color: rgba(255, 255, 255, 0.95);
+  flex-wrap: wrap; /* Allows buttons to stack on small screens */
+  gap: 12px;
 }

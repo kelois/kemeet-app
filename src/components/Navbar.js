@@ -1,9 +1,9 @@
 // src/components/Navbar.js
 import React from 'react';
 import { getAuth, signOut } from 'firebase/auth';
-import { LogOut, UserCircle } from 'lucide-react';
+import { LogOut, UserCircle, Menu } from 'lucide-react';
 
-const Navbar = ({ currentTab, setCurrentTab, currentUser }) => {
+const Navbar = ({ currentTab, setCurrentTab, currentUser, onMenuClick }) => {
   const auth = getAuth();
 
   const handleSignOut = () => {
@@ -11,14 +11,19 @@ const Navbar = ({ currentTab, setCurrentTab, currentUser }) => {
     setCurrentTab('Studio');
   };
 
-  // Safe fallback name for the avatar
   const displayName = currentUser ? (currentUser.displayName || currentUser.email?.split('@')[0] || 'User') : 'Guest';
 
   return (
     <div className="navbar">
-      <h2 style={{ margin: 0, color: '#1a202c', fontSize: '1.25rem', fontWeight: '700' }}>
-        {currentTab === 'Studio' ? 'Meeting Studio' : currentTab}
-      </h2>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        {/* ⭐ Mobile Hamburger Menu Button */}
+        <button className="mobile-menu-btn" onClick={onMenuClick}>
+          <Menu size={24} />
+        </button>
+        <h2 style={{ margin: 0, color: '#1a202c', fontSize: '1.25rem', fontWeight: '700' }}>
+          {currentTab === 'Studio' ? 'Meeting Studio' : currentTab}
+        </h2>
+      </div>
       
       <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
         {currentUser ? (
@@ -29,7 +34,6 @@ const Navbar = ({ currentTab, setCurrentTab, currentUser }) => {
               </p>
             </div>
             
-            {/* ⭐ THE IMAGE FIX: Safely URI-encodes the name so it never breaks */}
             <img 
               src={currentUser.photoURL || `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=e2d1f9&color=4a154b`} 
               alt="Profile" 
@@ -39,7 +43,8 @@ const Navbar = ({ currentTab, setCurrentTab, currentUser }) => {
             
             <button 
               onClick={handleSignOut}
-              style={{ background: 'none', border: 'none', color: '#718096', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem', borderRadius: '0.5rem', transition: 'all 0.2s' }}
+              title="Log Out"
+              style={{ background: 'none', border: 'none', color: '#718096', cursor: 'pointer', display: 'flex', alignItems: 'center', padding: '0.5rem', borderRadius: '0.5rem', transition: 'all 0.2s' }}
               onMouseOver={(e) => e.currentTarget.style.background = '#f1f5f9'}
               onMouseOut={(e) => e.currentTarget.style.background = 'none'}
             >
