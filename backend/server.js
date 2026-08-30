@@ -32,6 +32,9 @@ const convertToMp3 = (inputPath) => {
   });
 };
 
+// 🟢 HEALTH CHECK ENDPOINT
+app.get('/', (req, res) => res.send('KeMeet AI Backend is Awake and Running! 🚀'));
+
 app.post('/api/transcribe', upload.single('audio'), async (req, res) => {
   let tempMp3Path = null;
   try {
