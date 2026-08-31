@@ -42,11 +42,23 @@ function App() {
   useEffect(() => {
     if (!currentUser) return; 
 
+    // 1. LISTEN TO PRIVATE USER DATA
     const userDocRef = doc(db, 'users', currentUser.uid);
     const unsubUser = onSnapshot(userDocRef, (docSnap) => {
       if (docSnap.exists()) {
         const data = docSnap.data();
-        setGlobalTasks(data.tasks || []);
+        
+        // ⭐ THE DATA WASHER: Clean corrupted tasks from the past!
+        const cleanedTasks = (data.tasks || []).map(task => {
+          if (typeof task.text === 'object' && task.text !== null) {
+            let safeText = task.text.task || task.text.description || JSON.stringify(task.text);
+            if (task.text.assignee) safeText += ` (Assignee: ${task.text.assignee})`;
+            return { ...task, text: safeText };
+          }
+          return task;
+        });
+
+        setGlobalTasks(cleanedTasks);
         setMeetingHistory((data.history || []).sort((a, b) => b.id - a.id));
         setGlobalMeetings(data.meetings || []);
       }

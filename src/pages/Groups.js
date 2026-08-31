@@ -1,6 +1,6 @@
 // src/pages/Groups.js
 import React, { useState, useEffect } from 'react';
-import { Users, Hash, Plus, Send, Copy, Calendar, Video, Sparkles, FileText, CheckCircle2, ListTodo, Menu, ChevronLeft } from 'lucide-react';
+import { Users, Hash, Plus, Send, Copy, Calendar, Video, Sparkles, FileText, CheckCircle2, Menu, ChevronLeft } from 'lucide-react';
 
 export default function Groups({ groups, setGroups, chats, setChats, sharedGroupMeetings, personalMeetings, setPersonalMeetings, currentUser }) {
   const userName = currentUser ? (currentUser.displayName || currentUser.email.split('@')[0]) : 'Guest';
