@@ -10,7 +10,7 @@ export default function Groups({ groups, setGroups, chats, setChats, sharedGroup
   const [message, setMessage] = useState('');
   const [activeSubTab, setActiveSubTab] = useState('Chat'); 
   
-  // ⭐ NEW: State to control if the Group List sidebar is visible
+  // State to control if the Group List sidebar is visible
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
 
   // Auto-open sidebar if no group is selected (so the user isn't stuck!)
@@ -74,7 +74,7 @@ export default function Groups({ groups, setGroups, chats, setChats, sharedGroup
   return (
     <div className="groups-container">
       
-      {/* ⭐ DYNAMIC CSS FOR RESPONSIVE LAYOUT */}
+      {/* DYNAMIC CSS FOR RESPONSIVE LAYOUT */}
       <style>
         {`
           /* Main Layout Dynamism */
@@ -116,7 +116,7 @@ export default function Groups({ groups, setGroups, chats, setChats, sharedGroup
         `}
       </style>
 
-      {/* ⭐ DYNAMIC LEFT SIDEBAR */}
+      {/* DYNAMIC LEFT SIDEBAR */}
       <div className={`groups-sidebar ${isSidebarOpen ? 'open' : 'closed'}`}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
           <h2 style={{ fontSize: '1.25rem', color: '#1e293b', margin: 0, fontWeight: '800', whiteSpace: 'nowrap' }}>My Teams</h2>
@@ -137,7 +137,7 @@ export default function Groups({ groups, setGroups, chats, setChats, sharedGroup
           )}
         </div>
 
-        {/* ⭐ FLUID BUTTON WRAPPER */}
+        {/* FLUID BUTTON WRAPPER */}
         <div className="fluid-btn-wrapper">
           <button onClick={handleCreateGroup} style={{ background: '#4a154b', color: 'white', border: 'none', padding: '12px', borderRadius: '12px', fontWeight: '600', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
             <Plus size={18} /> Create Group
@@ -159,7 +159,7 @@ export default function Groups({ groups, setGroups, chats, setChats, sharedGroup
           </div>
         ) : (
           <>
-            {/* ⭐ DYNAMIC HEADER WITH TOGGLE BUTTON */}
+            {/* DYNAMIC HEADER WITH TOGGLE BUTTON */}
             <div style={{ padding: '24px', borderBottom: '1px solid #f1f5f9', background: '#ffffff' }}>
               
               <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', marginBottom: '16px' }}>

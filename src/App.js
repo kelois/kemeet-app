@@ -18,7 +18,7 @@ function App() {
   const [currentTab, setCurrentTab] = useState('Studio');
   const [currentUser, setCurrentUser] = useState(null);
   
-  // ⭐ NEW: Controls the mobile sidebar
+  //Controls the mobile sidebar
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   
   const [globalTasks, setGlobalTasks] = useState([]);
@@ -48,7 +48,7 @@ function App() {
       if (docSnap.exists()) {
         const data = docSnap.data();
         
-        // ⭐ THE DATA WASHER: Clean corrupted tasks from the past!
+        // THE DATA WASHER: Clean corrupted tasks from the past!
         const cleanedTasks = (data.tasks || []).map(task => {
           if (typeof task.text === 'object' && task.text !== null) {
             let safeText = task.text.task || task.text.description || JSON.stringify(task.text);
@@ -135,11 +135,11 @@ function App() {
       <div className="global-blob-1" />
       <div className="global-blob-2" />
       
-      {/* ⭐ Passed the sidebar states down */}
+      {/* Passed the sidebar states down */}
       <Sidebar currentTab={currentTab} setCurrentTab={setCurrentTab} isOpen={isSidebarOpen} setIsOpen={setIsSidebarOpen} />
       
       <div className="main-content">
-        {/* ⭐ Passed the toggle function to Navbar */}
+        {/*  Passed the toggle function to Navbar */}
         <Navbar setCurrentTab={setCurrentTab} currentTab={currentTab} currentUser={currentUser} onMenuClick={() => setIsSidebarOpen(true)} />
         
         <div className="main-scroll-area">

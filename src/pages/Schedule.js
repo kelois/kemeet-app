@@ -13,7 +13,7 @@ export default function Schedule({ meetings, setMeetings, groups, sharedGroupMee
   const [editingId, setEditingId] = useState(null);
   const userName = currentUser ? (currentUser.displayName || currentUser.email.split('@')[0]) : 'Guest';
 
-  // ⭐ THE FIX: Only show groups the user is actually a member of!
+  // Only show groups the user is actually a member of
   const userGroups = groups ? groups.filter(g => g.members.includes(userName)) : [];
 
   const handleSchedule = (e) => {
@@ -151,7 +151,6 @@ export default function Schedule({ meetings, setMeetings, groups, sharedGroupMee
               <select value={group} onChange={e => setGroup(e.target.value)} disabled={userGroups.length === 0}
                       className="sched-input" style={{ width: '100%', background: '#f8fafc', border: '1px solid transparent', borderRadius: '12px', padding: '14px 16px', fontSize: '0.95rem', color: '#1e293b', boxSizing: 'border-box', cursor: userGroups.length === 0 ? 'not-allowed' : 'pointer' }}>
                 <option value="" disabled>{userGroups.length === 0 ? 'Join a group first...' : 'Select a group...'}</option>
-                {/* ⭐ THE FIX: Map over userGroups instead of global groups */}
                 {userGroups.map(g => <option key={g.id} value={g.name}>{g.name}</option>)}
               </select>
             </div>

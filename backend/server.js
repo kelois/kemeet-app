@@ -32,7 +32,7 @@ const convertToMp3 = (inputPath) => {
   });
 };
 
-// 🟢 HEALTH CHECK ENDPOINT
+// HEALTH CHECK ENDPOINT
 app.get('/', (req, res) => res.send('KeMeet AI Backend is Awake and Running! 🚀'));
 
 app.post('/api/transcribe', upload.single('audio'), async (req, res) => {
@@ -79,7 +79,7 @@ app.post('/api/summarize', async (req, res) => {
 
     let result = JSON.parse(chatCompletion.choices[0].message.content);
     
-    // ⭐ SANITIZER: Prevent React Crashes
+    // SANITIZER: Prevent React Crashes
     const flattenArray = (arr) => {
         if (!Array.isArray(arr)) return [];
         return arr.map(item => {

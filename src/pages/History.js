@@ -10,7 +10,7 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
   const [editingTranscriptId, setEditingTranscriptId] = useState(null);
   const [editTranscriptString, setEditTranscriptString] = useState('');
 
-  // ⭐ THE FIX: Only allow sharing to groups the user is actually in
+  // Only allow sharing to groups the user is actually in
   const userName = currentUser ? (currentUser.displayName || currentUser.email.split('@')[0]) : 'Guest';
   const userGroups = groups ? groups.filter(g => g.members.includes(userName)) : [];
 
@@ -106,7 +106,7 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
                            <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#1e293b', fontSize: '1.1rem', margin: 0 }}><Sparkles size={18} color="#7e22ce" /> AI Insights</h4>
                            
-                           {/* ⭐ THE FIX: Safely hide dropdown if user has no groups */}
+                           {/* Safely hide dropdown if user has no groups */}
                            {userGroups.length > 0 ? (
                              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                                <select id={`share-${meeting.id}`} style={{ padding: '6px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', outline: 'none', background: '#f8fafc', color: '#475569', fontWeight: '600', cursor: 'pointer' }}>
