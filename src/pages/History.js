@@ -2,17 +2,20 @@
 import React, { useState } from 'react';
 import { BookOpen, Calendar, FileText, Sparkles, ChevronDown, ChevronUp, CheckCircle2, ListTodo, Trash2, Globe2, RotateCcw, Edit2, Save } from 'lucide-react';
 
-export default function History({ historyData, onDeleteHistory, onUpdateHistory, groups, onShareToGroup, currentUser }) {
+export default function History({ historyData, onDeleteHistory, onUpdateHistory, onReplaceTasks, groups, onShareToGroup, currentUser }) {
   const [expandedId, setExpandedId] = useState(null);
   const [targetLang, setTargetLang] = useState('Malay');
   const [isTranslating, setIsTranslating] = useState(false);
 
   const [editingTranscriptId, setEditingTranscriptId] = useState(null);
   const [editTranscriptString, setEditTranscriptString] = useState('');
+  const [displayLanguages, setDisplayLanguages] = useState({});
+  const [editingTitleId, setEditingTitleId] = useState(null);
+  const [titleDraft, setTitleDraft] = useState('');
+  const [isSummarizing, setIsSummarizing] = useState(null);
 
   // Only allow sharing to groups the user is actually in
-  const userName = currentUser ? (currentUser.displayName || currentUser.email.split('@')[0]) : 'Guest';
-  const userGroups = groups ? groups.filter(g => g.members.includes(userName)) : [];
+  const userGroups = groups || [];
 
   const API_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:5000';
 
@@ -22,8 +25,10 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
   };
 
   const handleTranslate = async (meeting) => {
+    const source = meeting.originalTranscript || meeting.transcript || meeting.currentTranscript || '';
+    if (!source) return;
     if (meeting.translationsCache && meeting.translationsCache[targetLang]) {
-      onUpdateHistory(meeting.id, { currentTranscript: meeting.translationsCache[targetLang] });
+      setDisplayLanguages(prev => ({ ...prev, [meeting.id]: targetLang }));
       return;
     }
 
@@ -31,39 +36,56 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
     try {
       const response = await fetch(`${API_URL}/api/translate`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, 
-        body: JSON.stringify({ text: meeting.originalTranscript, targetLanguage: targetLang }),
+        body: JSON.stringify({ text: source, targetLanguage: targetLang }),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => ({}));
       
       if (response.ok && data.translatedText && data.translatedText.trim() !== '') {
         const newCache = { ...(meeting.translationsCache || {}), [targetLang]: data.translatedText };
-        onUpdateHistory(meeting.id, { currentTranscript: data.translatedText, translationsCache: newCache });
+        await onUpdateHistory(meeting.id, { translationsCache: newCache });
+        setDisplayLanguages(prev => ({ ...prev, [meeting.id]: targetLang }));
       } else {
-        alert(`Translation Failed: ${data.error || "AI returned empty text."}`);
+        alert('Unable to translate the complete transcript. Please try again.');
       }
     } catch (error) { 
-      alert("Network Error"); 
+      console.error('History translation failed:', error); alert('Unable to translate the complete transcript. Please try again.');
     } finally { 
       setIsTranslating(false); 
     }
   };
 
   const handleRestore = (meeting) => {
-    onUpdateHistory(meeting.id, { currentTranscript: meeting.originalTranscript });
+    setDisplayLanguages(prev => ({ ...prev, [meeting.id]: 'Original' }));
   };
 
   const startEdit = (meeting) => {
     setEditingTranscriptId(meeting.id);
-    setEditTranscriptString(meeting.currentTranscript);
+    setEditTranscriptString(meeting.originalTranscript || meeting.transcript || meeting.currentTranscript || '');
   };
 
-  const saveEdit = (meeting) => {
-    onUpdateHistory(meeting.id, { 
-      originalTranscript: editTranscriptString, 
-      currentTranscript: editTranscriptString,
+  const generateInsights = async (meeting, transcript = meeting.originalTranscript || meeting.transcript || meeting.currentTranscript || '') => {
+    if (typeof transcript !== 'string' || !transcript.trim()) return;
+    setIsSummarizing(meeting.id);
+    try {
+      const response = await fetch(`${API_URL}/api/summarize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript }) });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.summary) throw new Error('Summary request failed');
+      await onUpdateHistory(meeting.id, { summary: data.summary });
+      await onReplaceTasks(data.summary.actionItems || [], meeting.id, meeting.title || meeting.filename || 'Untitled Meeting');
+    } catch (error) { console.error('History insights failed:', error); alert('Unable to generate AI insights. Please try again.'); }
+    finally { setIsSummarizing(null); }
+  };
+
+  const saveEdit = async (meeting) => {
+    const transcript = editTranscriptString.trim();
+    if (!transcript) return;
+    await onUpdateHistory(meeting.id, {
+      originalTranscript: transcript,
       translationsCache: {} 
     });
+    setDisplayLanguages(prev => ({ ...prev, [meeting.id]: 'Original' }));
     setEditingTranscriptId(null);
+    if (window.confirm('Do you want to regenerate the AI Insights based on your edited transcript?')) await generateInsights(meeting, transcript);
   };
 
   return (
@@ -85,7 +107,12 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
               <div key={meeting.id} style={{ background: '#ffffff', border: '1px solid #f1f5f9', borderRadius: '16px', padding: '24px', transition: 'all 0.3s' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <div>
-                    <h3 style={{ fontSize: '1.2rem', fontWeight: '700', color: '#1e293b', margin: '0 0 8px 0' }}>{meeting.filename}</h3>
+                    {editingTitleId === meeting.id ? (
+                      <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
+                        <input value={titleDraft} onChange={(e) => setTitleDraft(e.target.value)} style={{ padding: '6px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontWeight: '600' }} />
+                        <button onClick={async () => { if (titleDraft.trim()) await onUpdateHistory(meeting.id, { title: titleDraft.trim() }); setEditingTitleId(null); }} style={{ background: '#22c55e', color: 'white', border: 'none', padding: '6px 8px', borderRadius: '8px', cursor: 'pointer' }}><Save size={16}/></button>
+                      </div>
+                    ) : <h3 style={{ fontSize: '1.2rem', fontWeight: '700', color: '#1e293b', margin: '0 0 8px 0' }}>{meeting.title || meeting.filename || 'Untitled Meeting'} <button onClick={() => { setEditingTitleId(meeting.id); setTitleDraft(meeting.title || meeting.filename || ''); }} title="Rename meeting" style={{ background: 'transparent', border: 'none', color: '#64748b', cursor: 'pointer' }}><Edit2 size={15}/></button></h3>}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#64748b', fontSize: '0.9rem', fontWeight: '500' }}>
                       <Calendar size={16} color="#a855f7" /> {meeting.date}
                     </div>
@@ -122,6 +149,7 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
                            ) : (
                              <span style={{ fontSize: '0.85rem', color: '#94a3b8', fontStyle: 'italic' }}>Join a group to share</span>
                            )}
+                           <button onClick={() => generateInsights(meeting)} disabled={isSummarizing === meeting.id} style={{ background: '#f3e8ff', color: '#6b46c1', border: '1px solid #e2d1f9', padding: '6px 12px', borderRadius: '8px', cursor: 'pointer', fontWeight: '600' }}>{isSummarizing === meeting.id ? 'Generating...' : 'Regenerate Insights'}</button>
                          </div>
 
                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '16px' }}>
@@ -143,6 +171,7 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
                          </div>
                        </div>
                     )}
+                    {!meeting.summary && <div style={{ marginBottom: '24px', textAlign: 'center' }}><button onClick={() => generateInsights(meeting)} disabled={isSummarizing === meeting.id} className="btn-primary" style={{ padding: '0.8rem 1.4rem' }}><Sparkles size={18}/> {isSummarizing === meeting.id ? 'Generating AI Insights...' : 'Generate AI Insights'}</button></div>}
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
                       <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#1e293b', fontSize: '1.1rem', margin: 0 }}><FileText size={18} color="#64748b" /> Transcript</h4>
@@ -150,7 +179,7 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
                         {editingTranscriptId === meeting.id ? (
                           <button onClick={() => saveEdit(meeting)} style={{ background: '#22c55e', color: 'white', border: 'none', padding: '0.4rem 0.8rem', borderRadius: '0.5rem', fontWeight: '600', cursor: 'pointer', display:'flex', gap:'4px', alignItems:'center' }}><Save size={16}/> Save</button>
                         ) : (
-                          <button onClick={() => startEdit(meeting)} style={{ background: '#e2e8f0', color: '#475569', border: 'none', padding: '0.4rem 0.8rem', borderRadius: '0.5rem', fontWeight: '600', cursor: 'pointer', display:'flex', gap:'4px', alignItems:'center' }}><Edit2 size={16}/> Edit</button>
+                          <button onClick={() => startEdit(meeting)} disabled={(displayLanguages[meeting.id] || 'Original') !== 'Original'} title={(displayLanguages[meeting.id] || 'Original') !== 'Original' ? 'Restore Original before editing.' : ''} style={{ background: '#e2e8f0', color: '#475569', border: 'none', padding: '0.4rem 0.8rem', borderRadius: '0.5rem', fontWeight: '600', cursor: (displayLanguages[meeting.id] || 'Original') !== 'Original' ? 'not-allowed' : 'pointer', opacity: (displayLanguages[meeting.id] || 'Original') !== 'Original' ? 0.5 : 1, display:'flex', gap:'4px', alignItems:'center' }}><Edit2 size={16}/> Edit</button>
                         )}
                         <div style={{ width: '1px', height: '24px', background: '#cbd5e1', margin: '0 4px' }} />
                         <Globe2 size={16} color="#64748b" />
@@ -168,7 +197,7 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
                       {editingTranscriptId === meeting.id ? (
                         <textarea value={editTranscriptString} onChange={(e) => setEditTranscriptString(e.target.value)} style={{ width: '100%', minHeight: '150px', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '10px', fontSize: '0.95rem', fontFamily: 'inherit', outline: 'none', resize: 'vertical' }} />
                       ) : (
-                        <p style={{ color: '#475569', lineHeight: '1.8', margin: 0, whiteSpace: 'pre-wrap', fontSize: '0.95rem' }}>{meeting.currentTranscript}</p>
+                        <p style={{ color: '#475569', lineHeight: '1.8', margin: 0, whiteSpace: 'pre-wrap', fontSize: '0.95rem' }}>{(displayLanguages[meeting.id] || 'Original') === 'Original' ? (meeting.originalTranscript || meeting.transcript || meeting.currentTranscript) : meeting.translationsCache?.[displayLanguages[meeting.id]]}</p>
                       )}
                     </div>
                   </div>

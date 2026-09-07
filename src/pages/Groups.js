@@ -1,10 +1,26 @@
 // src/pages/Groups.js
 import React, { useState, useEffect } from 'react';
-import { Users, Hash, Plus, Send, Copy, Calendar, Video, Sparkles, FileText, CheckCircle2, Menu, ChevronLeft } from 'lucide-react';
+import { Users, Plus, Send, Copy, Calendar, Video, Sparkles, FileText, CheckCircle2, Menu, ChevronLeft } from 'lucide-react';
 
-export default function Groups({ groups, setGroups, chats, setChats, sharedGroupMeetings, personalMeetings, setPersonalMeetings, currentUser }) {
+const initialFor = (value, fallback = 'U') => value?.trim()?.charAt(0)?.toUpperCase() || fallback;
+const displayMessageTime = (message) => {
+  const timestamp = message.createdAt?.toMillis?.() ?? message.clientCreatedAt;
+  if (!timestamp) return message.time || '';
+  return new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+};
+function MemberAvatar({ memberId, profile, currentUser }) {
+  const ownProfile = memberId === currentUser?.uid ? currentUser : null;
+  const photoURL = profile?.photoURL || ownProfile?.photoURL;
+  const label = profile?.displayName || ownProfile?.displayName || profile?.email || ownProfile?.email || '';
+  const [imageFailed, setImageFailed] = useState(false);
+  if (photoURL && !imageFailed) return <img src={photoURL} alt="Member avatar" onError={() => setImageFailed(true)} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />;
+  return <div aria-label="Member avatar" style={{ width: '40px', height: '40px', borderRadius: '50%', background: '#e2d1f9', color: '#4a154b', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '700' }}>{initialFor(label)}</div>;
+}
+
+export default function Groups({ groups, chats, sharedGroupMeetings, memberProfiles, personalMeetings, setPersonalMeetings, currentUser, onCreateGroup, onJoinGroup, onSendMessage }) {
   const userName = currentUser ? (currentUser.displayName || currentUser.email.split('@')[0]) : 'Guest';
-  const userGroups = groups.filter(g => g.members.includes(userName));
+  // App already receives only groups whose members array contains the current UID.
+  const userGroups = groups || [];
 
   const [activeGroupId, setActiveGroupId] = useState(null);
   const [message, setMessage] = useState('');
@@ -19,7 +35,7 @@ export default function Groups({ groups, setGroups, chats, setChats, sharedGroup
   }, [activeGroupId]);
 
   useEffect(() => {
-    const validGroups = groups.filter(g => g.members.includes(userName));
+    const validGroups = groups || [];
     if (!validGroups.some(g => g.id === activeGroupId)) {
       setActiveGroupId(validGroups.length > 0 ? validGroups[0].id : null);
     }
@@ -32,34 +48,25 @@ export default function Groups({ groups, setGroups, chats, setChats, sharedGroup
   const groupInsights = activeChat.filter(msg => msg.type === 'shared_insight');
   const groupMeetings = sharedGroupMeetings[activeGroupId] || [];
 
-  const handleSendMessage = (e) => {
+  const handleSendMessage = async (e) => {
     e.preventDefault();
     if (!message.trim() || !activeGroup) return;
-    const newMessage = { id: Date.now(), sender: userName, type: 'text', content: message, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
-    setChats({ ...chats, [activeGroupId]: [...activeChat, newMessage] });
-    setMessage('');
+    try { await onSendMessage(activeGroupId, message); setMessage(''); }
+    catch (error) { console.error('Group message failed:', error); alert('Unable to send message. Please try again.'); }
   };
 
-  const handleCreateGroup = () => {
+  const handleCreateGroup = async () => {
     const name = prompt("Enter new group name:");
     if (!name) return;
-    const code = name.substring(0, 3).toUpperCase() + '-' + Math.floor(1000 + Math.random() * 9000);
-    const newGroup = { id: `g${Date.now()}`, name, code, members: [userName] };
-    setGroups([...groups, newGroup]);
-    setActiveGroupId(newGroup.id);
+    try { setActiveGroupId(await onCreateGroup(name)); }
+    catch (error) { console.error('Create group failed:', error); alert('Unable to create group. Please try again.'); }
   };
 
-  const handleJoinGroup = () => {
+  const handleJoinGroup = async () => {
     const code = prompt("Enter group invite code (e.g., ALP-2026):");
     if (!code) return;
-    const groupToJoin = groups.find(g => g.code === code);
-    if (groupToJoin && !groupToJoin.members.includes(userName)) {
-      setGroups(groups.map(g => g.id === groupToJoin.id ? { ...g, members: [...g.members, userName] } : g));
-      setActiveGroupId(groupToJoin.id);
-      alert("Successfully joined the group!");
-    } else {
-      alert("Invalid code or you are already a member.");
-    }
+    try { setActiveGroupId(await onJoinGroup(code)); alert("Successfully joined the group!"); }
+    catch (error) { console.error('Join group failed:', error); alert('Invalid invite code or unable to join this group.'); }
   };
 
   const handleAddToMySchedule = (meeting) => {
@@ -67,7 +74,7 @@ export default function Groups({ groups, setGroups, chats, setChats, sharedGroup
       alert("This meeting is already in your schedule!");
       return;
     }
-    setPersonalMeetings([...personalMeetings, meeting]);
+    setPersonalMeetings(prev => [...prev, meeting]);
     alert("✅ Added to your personal schedule!");
   };
 
@@ -130,7 +137,7 @@ export default function Groups({ groups, setGroups, chats, setChats, sharedGroup
           ) : (
             userGroups.map(group => (
               <div key={group.id} className={`group-sidebar-item ${activeGroupId === group.id ? 'active' : ''}`} onClick={() => { setActiveGroupId(group.id); if (window.innerWidth < 1024) setIsSidebarOpen(false); }}>
-                <div style={{ background: activeGroupId === group.id ? '#f3e8ff' : '#f1f5f9', color: activeGroupId === group.id ? '#7e22ce' : '#64748b', padding: '8px', borderRadius: '8px' }}><Hash size={18} /></div>
+                <div style={{ background: activeGroupId === group.id ? '#f3e8ff' : '#f1f5f9', color: activeGroupId === group.id ? '#7e22ce' : '#64748b', padding: '8px', borderRadius: '8px', minWidth: '18px', textAlign: 'center' }}>{initialFor(group.name, 'G')}</div>
                 {group.name}
               </div>
             ))
@@ -199,9 +206,9 @@ export default function Groups({ groups, setGroups, chats, setChats, sharedGroup
                 <div style={{ flex: 1, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '16px', paddingRight: '8px' }}>
                   {normalChats.length === 0 ? <p style={{ textAlign: 'center', color: '#94a3b8', margin: 'auto' }}>No messages yet. Say hello!</p> : null}
                   {normalChats.map(msg => (
-                    <div key={msg.id} style={{ alignSelf: msg.sender === userName ? 'flex-end' : 'flex-start', maxWidth: '85%' }}>
-                      <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '4px', textAlign: msg.sender === userName ? 'right' : 'left' }}>{msg.sender} • {msg.time}</div>
-                      <div style={{ background: msg.sender === userName ? '#4a154b' : '#ffffff', color: msg.sender === userName ? 'white' : '#1e293b', padding: '12px 16px', borderRadius: '16px', borderBottomRightRadius: msg.sender === userName ? '4px' : '16px', borderBottomLeftRadius: msg.sender !== userName ? '4px' : '16px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', border: msg.sender !== userName ? '1px solid #e2e8f0' : 'none', wordBreak: 'break-word' }}>
+                    <div key={msg.id} style={{ alignSelf: msg.senderId === currentUser?.uid ? 'flex-end' : 'flex-start', maxWidth: '85%' }}>
+                      <div style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '4px', textAlign: msg.senderId === currentUser?.uid ? 'right' : 'left' }}>{msg.senderName || msg.sender || 'Member'} • {displayMessageTime(msg)}</div>
+                      <div style={{ background: msg.senderId === currentUser?.uid ? '#4a154b' : '#ffffff', color: msg.senderId === currentUser?.uid ? 'white' : '#1e293b', padding: '12px 16px', borderRadius: '16px', borderBottomRightRadius: msg.senderId === currentUser?.uid ? '4px' : '16px', borderBottomLeftRadius: msg.senderId === currentUser?.uid ? '16px' : '4px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', border: msg.senderId === currentUser?.uid ? 'none' : '1px solid #e2e8f0', wordBreak: 'break-word' }}>
                         {msg.content}
                       </div>
                     </div>
@@ -225,9 +232,9 @@ export default function Groups({ groups, setGroups, chats, setChats, sharedGroup
                       <div key={msg.id} style={{ background: '#ffffff', border: '1px solid #e9d5ff', padding: '24px', borderRadius: '20px', boxShadow: '0 4px 12px rgba(126, 34, 206, 0.05)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#7e22ce', fontWeight: '700', fontSize: '1.1rem' }}><Sparkles size={20}/> AI Meeting Recap</div>
-                          <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Shared by {msg.sender} at {msg.time}</span>
+                          <span style={{ fontSize: '0.8rem', color: '#64748b' }}>Shared by {msg.senderName || msg.sender || 'Member'} at {displayMessageTime(msg)}</span>
                         </div>
-                        <p style={{ margin: '0 0 20px 0', fontSize: '0.95rem', color: '#475569', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px', wordBreak: 'break-word' }}><FileText size={16} style={{flexShrink:0}}/> {msg.content.replace('Shared insights from: ', '')}</p>
+                        <p style={{ margin: '0 0 20px 0', fontSize: '0.95rem', color: '#475569', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px', wordBreak: 'break-word' }}><FileText size={16} style={{flexShrink:0}}/> {msg.title || (msg.content || '').replace('Shared insights from: ', '')}</p>
                         
                         {msg.summary && (
                           <div style={{ background: '#f8fafc', padding: '20px', borderRadius: '16px', border: '1px solid #f1f5f9' }}>
@@ -284,12 +291,16 @@ export default function Groups({ groups, setGroups, chats, setChats, sharedGroup
               <div style={{ padding: '24px', overflowY: 'auto', flexGrow: 1 }}>
                 <h3 style={{ margin: '0 0 20px 0', color: '#1e293b' }}>Group Members ({activeGroup.members.length})</h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {activeGroup.members.map((member, idx) => (
+                  {activeGroup.members.map((member, idx) => {
+                    const profile = memberProfiles?.[member];
+                    const memberLabel = profile?.displayName || (member === currentUser?.uid ? (currentUser.displayName || currentUser.email?.split('@')[0]) : '') || profile?.email || activeGroup.memberNames?.[member] || 'User';
+                    return (
                     <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '16px', background: '#ffffff', padding: '16px', borderRadius: '12px', border: '1px solid #f1f5f9' }}>
-                      <img src={`https://ui-avatars.com/api/?name=${encodeURIComponent(member)}&background=e2d1f9&color=4a154b`} alt="Avatar" style={{ width: '40px', height: '40px', borderRadius: '50%' }} />
-                      <span style={{ fontWeight: '600', color: '#1e293b', fontSize: '1.05rem', wordBreak: 'break-word' }}>{member}</span>
+                      <MemberAvatar memberId={member} profile={profile} currentUser={currentUser} />
+                      <span style={{ fontWeight: '600', color: '#1e293b', fontSize: '1.05rem', wordBreak: 'break-word' }}>{memberLabel}</span>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}

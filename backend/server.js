@@ -1,137 +1,93 @@
-// backend/server.js
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const multer = require('multer');
 const fs = require('fs');
+const fsp = require('fs/promises');
 const path = require('path');
 const ffmpeg = require('fluent-ffmpeg');
 const ffmpegInstaller = require('@ffmpeg-installer/ffmpeg');
-const Groq = require('groq-sdk'); 
+const Groq = require('groq-sdk');
 
 ffmpeg.setFfmpegPath(ffmpegInstaller.path);
-
 const app = express();
 const port = process.env.PORT || 5000;
-
-app.use(cors());
-app.use(express.json());
-
+const uploadDir = path.join(__dirname, 'uploads');
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // Conservative for Render/FFmpeg/Groq; tell clients to split longer media.
+const allowedExtensions = new Set(['.webm', '.mp3', '.mp4', '.wav', '.m4a', '.mpeg', '.mpga']);
+const allowedLanguages = new Set(['English', 'Malay', 'Mandarin']);
+fs.mkdirSync(uploadDir, { recursive: true });
+app.use(cors(process.env.CORS_ORIGIN ? { origin: process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()) } : {}));
+app.use(express.json({ limit: '1mb' }));
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-const upload = multer({ dest: 'uploads/' });
+const upload = multer({ dest: uploadDir, limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 }, fileFilter: (req, file, callback) => callback(null, allowedExtensions.has(path.extname(file.originalname).toLowerCase())) });
 
-const convertToMp3 = (inputPath) => {
-  return new Promise((resolve, reject) => {
-    const outputPath = path.join(__dirname, 'uploads', `processed-${Date.now()}.mp3`);
-    ffmpeg(inputPath)
-      .toFormat('mp3')
-      .audioBitrate('128k')
-      .on('end', () => resolve(outputPath))
-      .on('error', (err) => reject(err))
-      .save(outputPath);
+const removeFile = async (filePath) => { if (filePath) await fsp.unlink(filePath).catch(() => {}); };
+const convertToMp3 = (inputPath) => new Promise((resolve, reject) => { const outputPath = path.join(uploadDir, `processed-${Date.now()}-${Math.random().toString(36).slice(2)}.mp3`); ffmpeg(inputPath).noVideo().audioCodec('libmp3lame').audioBitrate('96k').format('mp3').on('end', () => resolve(outputPath)).on('error', reject).save(outputPath); });
+const publicError = (error, fallback) => {
+  const status = error?.status || error?.statusCode;
+  if (status === 429 || /rate.?limit/i.test(error?.message)) return [429, 'The AI service is busy. Please wait a moment and try again.'];
+  if (status === 401 || status === 403) return [502, 'The AI service credentials are unavailable. Contact the administrator.'];
+  return [500, fallback];
+};
+const debugTranslation = (...args) => { if (process.env.NODE_ENV !== 'production') console.log('[translation]', ...args); };
+// Keep initial chunks deliberately small. A Mandarin output can use roughly one
+// token per character, so a 2,000-character input avoids output-limit truncation.
+const splitText = (text, maxChars = 2000) => {
+  const paragraphs = String(text).replace(/\r\n/g, '\n').split(/\n{2,}/); const chunks = []; let current = '';
+  const push = () => { if (current.trim()) chunks.push(current.trim()); current = ''; };
+  paragraphs.forEach((paragraph) => { const sentences = paragraph.match(/[^.!?。！？]+[.!?。！？]*\s*/g) || [paragraph]; sentences.forEach((sentence) => { if (sentence.length > maxChars) { push(); for (let index = 0; index < sentence.length; index += maxChars) chunks.push(sentence.slice(index, index + maxChars)); } else if ((current + sentence).length > maxChars) { push(); current = sentence; } else current += sentence; }); if (current && !current.endsWith('\n\n')) current += '\n\n'; }); push(); return chunks;
+};
+const translateChunk = async (chunk, targetLanguage, chunkIndex, depth = 0) => {
+  const completion = await groq.chat.completions.create({
+    model: 'openai/gpt-oss-20b', temperature: 0, max_completion_tokens: 4096,
+    messages: [
+      { role: 'system', content: `Translate the following transcript completely into ${targetLanguage === 'Mandarin' ? 'Mandarin Chinese' : targetLanguage}. Do not summarize. Do not omit any sentence. Do not shorten the content. Return translation only.` },
+      { role: 'user', content: chunk }
+    ]
   });
+  const choice = completion.choices[0]; const content = choice?.message?.content?.trim(); const finishReason = choice?.finish_reason;
+  debugTranslation({ chunkIndex, depth, inputLength: chunk.length, outputLength: content?.length || 0, finishReason });
+  if (content && finishReason !== 'length') return content;
+  // A length finish is never accepted. Retry the same source text as smaller
+  // sentence/paragraph chunks; this preserves order and prevents partial cache writes.
+  if (depth < 4 && chunk.length > 500) {
+    const smallerChunks = splitText(chunk, Math.max(500, Math.floor(chunk.length / 2)));
+    if (smallerChunks.length > 1) {
+      const pieces = [];
+      for (let index = 0; index < smallerChunks.length; index += 1) pieces.push(await translateChunk(smallerChunks[index], targetLanguage, `${chunkIndex}.${index + 1}`, depth + 1));
+      return pieces.join('\n\n');
+    }
+  }
+  const error = new Error('Translation output was incomplete.'); error.status = 422; throw error;
 };
 
-// HEALTH CHECK ENDPOINT
-app.get('/', (req, res) => res.send('KeMeet AI Backend is Awake and Running! 🚀'));
-
+app.get('/', (req, res) => res.send('KeMeet AI Backend is Awake and Running!'));
 app.post('/api/transcribe', upload.single('audio'), async (req, res) => {
-  let tempMp3Path = null;
+  let convertedPath;
   try {
-    if (!req.file) return res.status(400).json({ error: 'No file uploaded.' });
-    console.log(`📥 Received: ${req.file.originalname}`);
-    
-    tempMp3Path = await convertToMp3(req.file.path);
-    const transcription = await groq.audio.transcriptions.create({
-      file: fs.createReadStream(tempMp3Path),
-      model: "whisper-large-v3", 
-      response_format: "json",
-      language: "en", 
-    });
-
-    console.log('✅ Transcription successful!');
-    if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
-    if (fs.existsSync(tempMp3Path)) fs.unlinkSync(tempMp3Path);
-
-    res.json({ text: transcription.text });
-  } catch (error) {
-    console.error('❌ Groq Transcription Error:', error.message);
-    res.status(500).json({ error: "Groq Error: " + error.message });
-  }
+    if (!req.file) return res.status(400).json({ error: 'Choose a supported WEBM, MP3, MP4, WAV, or M4A file.' });
+    const language = ['en', 'ms', 'zh'].includes(req.body.language) ? req.body.language : undefined;
+    convertedPath = await convertToMp3(req.file.path);
+    const transcription = await groq.audio.transcriptions.create({ file: fs.createReadStream(convertedPath), model: 'whisper-large-v3', response_format: 'json', ...(language ? { language } : {}) });
+    if (!transcription?.text?.trim()) throw new Error('The transcription service returned no text.');
+    res.json({ text: transcription.text.trim() });
+  } catch (error) { console.error('Transcription failed:', error.message); const [status, message] = publicError(error, 'Could not transcribe this media. Check its format, duration, and try again.'); res.status(status).json({ error: message });
+  } finally { await removeFile(req.file?.path); await removeFile(convertedPath); }
 });
-
 app.post('/api/summarize', async (req, res) => {
-  const { transcript } = req.body;
-  try {
-    console.log("🧠 Summarizing with Groq GPT-OSS...");
-    const chatCompletion = await groq.chat.completions.create({
-      messages: [
-        {
-          role: "system",
-          content: "You are an expert meeting assistant. Summarize the transcript into a JSON object with EXACTLY these keys: executiveSummary (string), keyDecisions (array of STRINGS), and actionItems (array of STRINGS). DO NOT put JSON objects inside the arrays."
-        },
-        { role: "user", content: `Transcript: ${transcript}` }
-      ],
-      model: "openai/gpt-oss-20b", 
-      response_format: { type: "json_object" },
-      temperature: 0.1 
-    });
-
-    let result = JSON.parse(chatCompletion.choices[0].message.content);
-    
-    // SANITIZER: Prevent React Crashes
-    const flattenArray = (arr) => {
-        if (!Array.isArray(arr)) return [];
-        return arr.map(item => {
-            if (typeof item === 'object' && item !== null) {
-                return Object.values(item).filter(val => val).join(' - ');
-            }
-            return String(item);
-        });
-    };
-
-    result.keyDecisions = flattenArray(result.keyDecisions);
-    result.actionItems = flattenArray(result.actionItems);
-
-    console.log("✅ Summarization successful and data sanitized!");
-    res.json({ summary: result });
-  } catch (error) {
-    console.error('❌ Summarization Error:', error.message);
-    res.status(500).json({ error: 'Failed to generate summary.' });
-  }
+  const transcript = typeof req.body?.transcript === 'string' ? req.body.transcript.trim() : '';
+  if (!transcript) return res.status(400).json({ error: 'A transcript is required.' });
+  if (transcript.length > 120000) return res.status(413).json({ error: 'This transcript is too long to summarize in one request. Please split it into smaller meetings.' });
+  try { const completion = await groq.chat.completions.create({ model: 'openai/gpt-oss-20b', response_format: { type: 'json_object' }, temperature: 0.1, max_completion_tokens: 3000, messages: [{ role: 'system', content: 'Return valid JSON with exactly executiveSummary (string), keyDecisions (array of strings), and actionItems (array of strings). Do not put objects in arrays.' }, { role: 'user', content: `Transcript:\n${transcript}` }] }); const raw = completion.choices[0]?.message?.content; if (!raw || completion.choices[0]?.finish_reason === 'length') throw new Error('Summary output was incomplete.'); const result = JSON.parse(raw); const strings = (value) => Array.isArray(value) ? value.map((item) => typeof item === 'string' ? item.trim() : String(item?.task || item?.description || '')).filter(Boolean) : []; res.json({ summary: { executiveSummary: String(result.executiveSummary || '').trim(), keyDecisions: strings(result.keyDecisions), actionItems: strings(result.actionItems) } });
+  } catch (error) { console.error('Summarization failed:', error.message); const [status, message] = publicError(error, 'Could not generate AI insights. Please try again.'); res.status(status).json({ error: message }); }
 });
-
 app.post('/api/translate', async (req, res) => {
-  const { text, targetLanguage } = req.body;
-  if (!text) return res.status(400).json({ error: "No text provided." });
-
-  try {
-    console.log(`🌍 Translating to ${targetLanguage}...`);
-    const chatCompletion = await groq.chat.completions.create({
-      messages: [
-        {
-          role: "system",
-          content: `You are a strict translation API. Translate the following text into ${targetLanguage}. You MUST return ONLY the translated text. Do not return empty. Do not add conversational filler.`
-        },
-        { role: "user", content: text }
-      ],
-      model: "openai/gpt-oss-20b", 
-      temperature: 0.1, 
-    });
-
-    const translated = chatCompletion.choices[0]?.message?.content || "";
-    if (!translated.trim()) throw new Error("AI generated an empty translation.");
-
-    res.json({ translatedText: translated.trim() });
-  } catch (error) {
-    console.error('❌ Translation Error:', error.message);
-    if (error.message.includes('429')) {
-      return res.status(429).json({ error: "Too many requests. Please wait 10 seconds." });
-    }
-    res.status(500).json({ error: 'Failed to translate. Please try again.' });
-  }
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : ''; const targetLanguage = req.body?.targetLanguage;
+  if (!text) return res.status(400).json({ error: 'A transcript is required for translation.' });
+  if (!allowedLanguages.has(targetLanguage)) return res.status(400).json({ error: 'Unsupported translation language.' });
+  try { const chunks = splitText(text); debugTranslation({ originalLength: text.length, chunks: chunks.length, targetLanguage }); const translated = []; for (let index = 0; index < chunks.length; index += 1) translated.push(await translateChunk(chunks[index], targetLanguage, index + 1)); const translatedText = translated.join('\n\n'); if (!translatedText.trim()) { const error = new Error('Translation output was empty.'); error.status = 422; throw error; } debugTranslation({ finalLength: translatedText.length, completedChunks: translated.length }); res.json({ translatedText, chunks: chunks.length });
+  } catch (error) { console.error('Translation failed:', error.message); if (error.status === 422) return res.status(422).json({ error: 'Translation was incomplete. Please try again.' }); const [status, message] = publicError(error, 'Could not translate the complete transcript. Please try again.'); res.status(status).json({ error: message }); }
 });
-
-app.listen(port, () => {
-  console.log(`🚀 KeMeet Backend (Groq Powered) running on http://localhost:5000`);
-});
+app.use((error, req, res, next) => { if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'File is too large. The maximum upload size is 100 MB; split longer recordings first.' }); if (error) return res.status(400).json({ error: 'Invalid media upload.' }); next(); });
+app.listen(port, () => console.log(`KeMeet backend running on port ${port}`));

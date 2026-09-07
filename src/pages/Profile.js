@@ -10,10 +10,28 @@ export default function Profile({ currentUser }) {
   const [isRegistering, setIsRegistering] = useState(false);
   const [defaultLanguage, setDefaultLanguage] = useState('auto');
   const [saveStatus, setSaveStatus] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
+
+  const resetAuthForm = () => {
+    setEmail('');
+    setPassword('');
+    setAuthError('');
+  };
 
   useEffect(() => {
     setDefaultLanguage(localStorage.getItem('kemeet_language') || 'auto');
   }, []);
+
+  // Form values are intentionally ephemeral. This does not alter Firebase's
+  // authenticated-user session; it only resets the visible credential inputs.
+  useEffect(() => {
+    if (!currentUser) {
+      setEmail('');
+      setPassword('');
+      setAuthError('');
+    }
+  }, [currentUser, isRegistering]);
 
   const handleSaveSettings = () => {
     localStorage.setItem('kemeet_language', defaultLanguage);
@@ -23,11 +41,15 @@ export default function Profile({ currentUser }) {
 
   const handleAuth = async (e) => {
     e.preventDefault();
+    setAuthError(''); setIsAuthenticating(true);
     try {
       if (isRegistering) await createUserWithEmailAndPassword(auth, email, password);
       else await signInWithEmailAndPassword(auth, email, password);
-      setEmail(''); setPassword('');
-    } catch (error) { alert(error.message); }
+      resetAuthForm();
+    } catch (error) {
+      const friendly = error.code === 'auth/invalid-credential' ? 'Incorrect email or password.' : error.code === 'auth/email-already-in-use' ? 'That email address already has an account.' : error.code === 'auth/weak-password' ? 'Use a password with at least six characters.' : 'Authentication failed. Please try again.';
+      setAuthError(friendly);
+    } finally { setIsAuthenticating(false); }
   };
 
   if (currentUser) {
@@ -104,10 +126,11 @@ export default function Profile({ currentUser }) {
         <p style={{ color: '#64748b', marginBottom: '32px' }}>Sign in to access your KeMeet workspace.</p>
         
         <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <input type="email" placeholder="Email Address" value={email} onChange={e => setEmail(e.target.value)} required style={{ padding: '14px', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '1rem', background: '#f8fafc', outline: 'none' }} />
-          <input type="password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} required style={{ padding: '14px', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '1rem', background: '#f8fafc', outline: 'none' }} />
-          <button className="btn-primary" type="submit" style={{ padding: '14px', marginTop: '8px' }}>
-            {isRegistering ? 'Sign Up' : 'Sign In'}
+          <input type="email" name="email" autoComplete="email" placeholder="Email address" value={email} onChange={e => setEmail(e.target.value)} required style={{ padding: '14px', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '1rem', background: '#f8fafc', outline: 'none' }} />
+          <input type="password" name="password" autoComplete={isRegistering ? 'new-password' : 'current-password'} placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} required style={{ padding: '14px', borderRadius: '12px', border: '1px solid #cbd5e1', fontSize: '1rem', background: '#f8fafc', outline: 'none' }} />
+          {authError && <p role="alert" style={{ margin: 0, color: '#dc2626' }}>{authError}</p>}
+          <button disabled={isAuthenticating} className="btn-primary" type="submit" style={{ padding: '14px', marginTop: '8px' }}>
+            {isAuthenticating ? 'Please wait…' : isRegistering ? 'Sign Up' : 'Sign In'}
           </button>
         </form>
 
@@ -117,13 +140,13 @@ export default function Profile({ currentUser }) {
           <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
         </div>
 
-        <button onClick={async () => { await signInWithPopup(auth, googleProvider); }} style={{ width: '100%', background: '#ffffff', color: '#1e293b', border: '1px solid #cbd5e1', padding: '14px', borderRadius: '12px', fontWeight: '600', fontSize: '1rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
+        <button disabled={isAuthenticating} onClick={async () => { setAuthError(''); setIsAuthenticating(true); try { await signInWithPopup(auth, googleProvider); } catch (error) { setAuthError(error.code === 'auth/popup-closed-by-user' ? 'Google sign-in was cancelled.' : 'Google sign-in failed. Please try again.'); } finally { setIsAuthenticating(false); } }} style={{ width: '100%', background: '#ffffff', color: '#1e293b', border: '1px solid #cbd5e1', padding: '14px', borderRadius: '12px', fontWeight: '600', fontSize: '1rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
           <Globe2 size={20} color="#ea4335" /> Continue with Google
         </button>
 
         <p style={{ marginTop: '32px', color: '#64748b', fontSize: '0.95rem' }}>
           {isRegistering ? 'Already have an account? ' : "Don't have an account? "}
-          <span onClick={() => setIsRegistering(!isRegistering)} style={{ color: '#4a154b', fontWeight: '700', cursor: 'pointer' }}>
+          <span onClick={() => { resetAuthForm(); setIsRegistering(!isRegistering); }} style={{ color: '#4a154b', fontWeight: '700', cursor: 'pointer' }}>
             {isRegistering ? 'Log In' : 'Sign Up'}
           </span>
         </p>

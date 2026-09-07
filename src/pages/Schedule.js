@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { CalendarPlus, Calendar, Clock, Users, Video, Edit2, Trash2 } from 'lucide-react';
 
-export default function Schedule({ meetings, setMeetings, groups, sharedGroupMeetings, setSharedGroupMeetings, currentUser }) {
+export default function Schedule({ meetings, setMeetings, groups, currentUser, onSaveGroupMeeting }) {
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
   const [startTime, setStartTime] = useState('');
@@ -12,42 +12,24 @@ export default function Schedule({ meetings, setMeetings, groups, sharedGroupMee
 
   const [editingId, setEditingId] = useState(null);
   const userName = currentUser ? (currentUser.displayName || currentUser.email.split('@')[0]) : 'Guest';
-
-  // Only show groups the user is actually a member of
-  const userGroups = groups ? groups.filter(g => g.members.includes(userName)) : [];
+  // Groups are already membership-scoped by App; use UID rather than display name.
+  const userGroups = groups || [];
 
   const handleSchedule = (e) => {
     e.preventDefault();
     if (!title || !date || !startTime) return;
 
-    const targetGroupId = group ? groups.find(g => g.name === group)?.id : null;
+    const targetGroupId = group || null;
+    const groupName = targetGroupId ? groups.find(g => g.id === targetGroupId)?.name : '';
 
     if (editingId) {
-      setMeetings(meetings.map(m => m.id === editingId ? { ...m, title, date, startTime, endTime, group, link } : m));
-      
-      if (targetGroupId) {
-        const groupList = sharedGroupMeetings[targetGroupId] || [];
-        const exists = groupList.some(m => m.id === editingId);
-        const updatedMeeting = { id: editingId, title, date, startTime, endTime, group, link, author: userName };
-        
-        setSharedGroupMeetings(prev => ({
-          ...prev,
-          [targetGroupId]: exists 
-            ? groupList.map(m => m.id === editingId ? updatedMeeting : m)
-            : [...groupList, updatedMeeting]
-        }));
-      }
+      const updatedMeeting = { id: editingId, title, date, startTime, endTime, group: groupName, groupId: targetGroupId, link, author: userName };
+      setMeetings(meetings.map(m => m.id === editingId ? updatedMeeting : m));
+      if (targetGroupId) onSaveGroupMeeting?.(targetGroupId, updatedMeeting);
     } else {
-      const newMeeting = { id: Date.now(), title, date, startTime, endTime, group, link, author: userName };
+      const newMeeting = { id: crypto.randomUUID(), title, date, startTime, endTime, group: groupName, groupId: targetGroupId, link, author: userName };
       setMeetings([...meetings, newMeeting]);
-      
-      if (targetGroupId) {
-        const groupList = sharedGroupMeetings[targetGroupId] || [];
-        setSharedGroupMeetings(prev => ({
-          ...prev,
-          [targetGroupId]: [...groupList, newMeeting]
-        }));
-      }
+      if (targetGroupId) onSaveGroupMeeting?.(targetGroupId, newMeeting);
     }
     resetForm();
   };
@@ -55,7 +37,7 @@ export default function Schedule({ meetings, setMeetings, groups, sharedGroupMee
   const handleEditClick = (meeting) => {
     setEditingId(meeting.id);
     setTitle(meeting.title); setDate(meeting.date); setStartTime(meeting.startTime);
-    setEndTime(meeting.endTime || ''); setGroup(meeting.group || ''); setLink(meeting.link || '');
+    setEndTime(meeting.endTime || ''); setGroup(meeting.groupId || ''); setLink(meeting.link || '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -151,7 +133,7 @@ export default function Schedule({ meetings, setMeetings, groups, sharedGroupMee
               <select value={group} onChange={e => setGroup(e.target.value)} disabled={userGroups.length === 0}
                       className="sched-input" style={{ width: '100%', background: '#f8fafc', border: '1px solid transparent', borderRadius: '12px', padding: '14px 16px', fontSize: '0.95rem', color: '#1e293b', boxSizing: 'border-box', cursor: userGroups.length === 0 ? 'not-allowed' : 'pointer' }}>
                 <option value="" disabled>{userGroups.length === 0 ? 'Join a group first...' : 'Select a group...'}</option>
-                {userGroups.map(g => <option key={g.id} value={g.name}>{g.name}</option>)}
+                {userGroups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
               </select>
             </div>
             <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
