@@ -1,6 +1,7 @@
 // src/components/AudioRecorder.js
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { Mic, UploadCloud, PlayCircle, Square, Sparkles, Languages, FileText, Globe2, RotateCcw, Edit2, Save, AlignLeft, Target, CheckSquare } from 'lucide-react';
+import { API_BASE_URL } from '../api';
 
 export default function AudioRecorder({ disabled, sessionUserId, onSaveHistory, onUpdateHistory, onReplaceTasks }) {
   const [mode, setMode] = useState('live'); 
@@ -28,14 +29,12 @@ export default function AudioRecorder({ disabled, sessionUserId, onSaveHistory, 
 
   const [activeResultTab, setActiveResultTab] = useState('transcript');
 
-  //  Added dynamic API URL
-  const API_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:5000';
-
   const mediaRecorderRef = useRef(null);
   const micStreamRef = useRef(null);
   const systemStreamRef = useRef(null);
   const audioContextRef = useRef(null);
   const audioChunksRef = useRef([]);
+  const recorderMimeTypeRef = useRef('audio/webm');
   const sessionUserRef = useRef(sessionUserId);
 
   const cleanupMedia = useCallback(() => {
@@ -50,7 +49,7 @@ export default function AudioRecorder({ disabled, sessionUserId, onSaveHistory, 
       recorder.onstop = null;
       if (recorder.state !== 'inactive') { try { recorder.stop(); } catch (error) { console.error('Recorder cleanup failed:', error); } }
     }
-    mediaRecorderRef.current = null; audioChunksRef.current = []; cleanupMedia();
+    mediaRecorderRef.current = null; audioChunksRef.current = []; recorderMimeTypeRef.current = 'audio/webm'; cleanupMedia();
     setMode('live'); setIsRecording(false); setSelectedFile(null); setMeetingTitle('Live Meeting Capture');
     setCurrentMeetingId(null); setOriginalTranscript(''); setDisplayTranscript(''); setIsEditingTranscript(false); setDisplayedLanguage('Original'); setTranslationsCache({});
     setIsLoading(false); setStatusMessage('Select live recording or upload an audio file.'); setUserError(''); setLanguage('auto'); setSummary(null); setIsSummarizing(false); setTargetLang('Malay'); setIsTranslating(false); setActiveResultTab('transcript');
@@ -95,7 +94,10 @@ export default function AudioRecorder({ disabled, sessionUserId, onSaveHistory, 
 
       micSource.connect(destination); systemSource.connect(destination);
 
-      mediaRecorderRef.current = new MediaRecorder(destination.stream);
+      const selectedMimeType = ['audio/webm;codecs=opus', 'audio/webm', 'video/webm;codecs=opus', 'video/webm'].find(type => MediaRecorder.isTypeSupported?.(type));
+      mediaRecorderRef.current = selectedMimeType ? new MediaRecorder(destination.stream, { mimeType: selectedMimeType }) : new MediaRecorder(destination.stream);
+      recorderMimeTypeRef.current = mediaRecorderRef.current.mimeType || selectedMimeType || 'audio/webm';
+      if (process.env.NODE_ENV !== 'production') console.log('Live capture MediaRecorder MIME:', recorderMimeTypeRef.current);
       mediaRecorderRef.current.ondataavailable = (e) => { if (e.data.size > 0) audioChunksRef.current.push(e.data); };
       mediaRecorderRef.current.onstop = () => handleLiveRecordingStop(recordingSession);
       mediaRecorderRef.current.start();
@@ -116,9 +118,13 @@ export default function AudioRecorder({ disabled, sessionUserId, onSaveHistory, 
 
   const handleLiveRecordingStop = async (recordingSession) => {
     if (!isActiveSession(recordingSession)) return;
+    const mimeType = recorderMimeTypeRef.current || audioChunksRef.current.find(chunk => chunk.type)?.type || 'audio/webm';
+    const recording = new Blob(audioChunksRef.current, { type: mimeType });
+    if (!recording.size) { setUserError('No audio was captured. Please try recording again.'); return; }
     const formData = new FormData();
-    formData.append('audio', new Blob(audioChunksRef.current, { type: 'audio/webm' }), 'Live Meeting Capture');
+    formData.append('audio', recording, 'live-meeting.webm');
     formData.append('language', language);
+    if (process.env.NODE_ENV !== 'production') console.log('Live capture upload:', { mimeType: recording.type, filename: 'live-meeting.webm', size: recording.size });
     await uploadToBackend(formData, 'live-capture.webm', recordingSession);
   };
 
@@ -138,7 +144,7 @@ export default function AudioRecorder({ disabled, sessionUserId, onSaveHistory, 
     setUserError(''); setStatusMessage('Processing & transcribing audio...'); setIsLoading(true);
     try {
       // Using API_URL
-      const response = await fetch(`${API_URL}/api/transcribe`, { method: 'POST', body: formData });
+      const response = await fetch(`${API_BASE_URL}/api/transcribe`, { method: 'POST', body: formData });
       const data = await response.json().catch(() => ({}));
       if (!isActiveSession(operationSession)) return;
       if (response.ok) { 
@@ -154,8 +160,11 @@ export default function AudioRecorder({ disabled, sessionUserId, onSaveHistory, 
           originalTranscript: data.text, summary: null,
           translationsCache: {}
         });
-      } else setUserError('Unable to transcribe this media. Check its format and try again.');
-    } catch (error) { console.error('Transcription failed:', error); if (isActiveSession(operationSession)) setUserError('Unable to transcribe this media. Please try again.'); } finally { if (isActiveSession(operationSession)) setIsLoading(false); }
+      } else if (response.status === 413) setUserError('This file is too large. Choose a file under 100 MB or split the recording.');
+      else if (response.status === 400 && data.code === 'UNSUPPORTED_MEDIA') setUserError('Unsupported media. Use WEBM, MP3, MP4, WAV, or M4A.');
+      else if (response.status >= 500) setUserError('The transcription service is unavailable. Please try again shortly.');
+      else setUserError('Unable to transcribe this media. Check its format and try again.');
+    } catch (error) { console.error('Transcription failed:', error); if (isActiveSession(operationSession)) setUserError('Unable to reach the transcription service. Check your connection and try again.'); } finally { if (isActiveSession(operationSession)) setIsLoading(false); }
   };
 
   const generateSummary = async (sourceTranscript = originalTranscript) => {
@@ -168,7 +177,7 @@ export default function AudioRecorder({ disabled, sessionUserId, onSaveHistory, 
     setStatusMessage('AI is analyzing the transcript...'); setIsSummarizing(true);
     try {
       // Using API_URL
-      const response = await fetch(`${API_URL}/api/summarize`, {
+      const response = await fetch(`${API_BASE_URL}/api/summarize`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript }),
       });
       const data = await response.json().catch(() => ({}));
@@ -198,7 +207,7 @@ export default function AudioRecorder({ disabled, sessionUserId, onSaveHistory, 
     setUserError(''); setIsTranslating(true); setStatusMessage(`Translating transcript to ${targetLang}...`);
     try {
       // Using API_URL
-      const response = await fetch(`${API_URL}/api/translate`, {
+      const response = await fetch(`${API_BASE_URL}/api/translate`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: originalTranscript, targetLanguage: targetLang }),
       });
       const data = await response.json().catch(() => ({}));

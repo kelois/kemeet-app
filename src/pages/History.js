@@ -1,6 +1,7 @@
 // src/pages/History.js
 import React, { useState } from 'react';
 import { BookOpen, Calendar, FileText, Sparkles, ChevronDown, ChevronUp, CheckCircle2, ListTodo, Trash2, Globe2, RotateCcw, Edit2, Save } from 'lucide-react';
+import { API_BASE_URL } from '../api';
 
 export default function History({ historyData, onDeleteHistory, onUpdateHistory, onReplaceTasks, groups, onShareToGroup, currentUser }) {
   const [expandedId, setExpandedId] = useState(null);
@@ -17,8 +18,6 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
   // Only allow sharing to groups the user is actually in
   const userGroups = groups || [];
 
-  const API_URL = process.env.REACT_APP_BACKEND_URL || 'http://localhost:5000';
-
   const toggleExpand = (id) => {
     setExpandedId(expandedId === id ? null : id);
     setEditingTranscriptId(null); 
@@ -34,7 +33,7 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
 
     setIsTranslating(true);
     try {
-      const response = await fetch(`${API_URL}/api/translate`, {
+      const response = await fetch(`${API_BASE_URL}/api/translate`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, 
         body: JSON.stringify({ text: source, targetLanguage: targetLang }),
       });
@@ -67,7 +66,7 @@ export default function History({ historyData, onDeleteHistory, onUpdateHistory,
     if (typeof transcript !== 'string' || !transcript.trim()) return;
     setIsSummarizing(meeting.id);
     try {
-      const response = await fetch(`${API_URL}/api/summarize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript }) });
+      const response = await fetch(`${API_BASE_URL}/api/summarize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transcript }) });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.summary) throw new Error('Summary request failed');
       await onUpdateHistory(meeting.id, { summary: data.summary });

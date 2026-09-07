@@ -15,12 +15,32 @@ const port = process.env.PORT || 5000;
 const uploadDir = path.join(__dirname, 'uploads');
 const MAX_UPLOAD_BYTES = 100 * 1024 * 1024; // Conservative for Render/FFmpeg/Groq; tell clients to split longer media.
 const allowedExtensions = new Set(['.webm', '.mp3', '.mp4', '.wav', '.m4a', '.mpeg', '.mpga']);
+const allowedMimeTypes = new Set(['audio/webm', 'video/webm', 'audio/mpeg', 'audio/mp3', 'audio/mp4', 'video/mp4', 'application/mp4', 'audio/wav', 'audio/x-wav', 'audio/m4a', 'audio/x-m4a']);
 const allowedLanguages = new Set(['English', 'Malay', 'Mandarin']);
 fs.mkdirSync(uploadDir, { recursive: true });
 app.use(cors(process.env.CORS_ORIGIN ? { origin: process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()) } : {}));
 app.use(express.json({ limit: '1mb' }));
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
-const upload = multer({ dest: uploadDir, limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 }, fileFilter: (req, file, callback) => callback(null, allowedExtensions.has(path.extname(file.originalname).toLowerCase())) });
+const normalizeMimeType = (mimeType = '') => mimeType.toLowerCase().split(';')[0].trim();
+const isSupportedMedia = (file) => {
+  const extension = path.extname(file.originalname || '').toLowerCase();
+  const mimeType = normalizeMimeType(file.mimetype);
+  const extensionIsSupported = allowedExtensions.has(extension);
+  // Some browsers send a generic type for a local upload. A known extension is
+  // accepted in that case, but a conflicting known MIME type is rejected.
+  const mimeIsSupportedOrGeneric = !mimeType || mimeType === 'application/octet-stream' || allowedMimeTypes.has(mimeType);
+  return extensionIsSupported && mimeIsSupportedOrGeneric;
+};
+const mediaDebug = (...args) => { if (process.env.NODE_ENV !== 'production') console.log('[media]', ...args); };
+const upload = multer({
+  dest: uploadDir,
+  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+  fileFilter: (req, file, callback) => {
+    const accepted = isSupportedMedia(file);
+    mediaDebug({ originalname: file.originalname, mimetype: file.mimetype, normalizedMimeType: normalizeMimeType(file.mimetype), accepted });
+    callback(null, accepted);
+  }
+});
 
 const removeFile = async (filePath) => { if (filePath) await fsp.unlink(filePath).catch(() => {}); };
 const convertToMp3 = (inputPath) => new Promise((resolve, reject) => { const outputPath = path.join(uploadDir, `processed-${Date.now()}-${Math.random().toString(36).slice(2)}.mp3`); ffmpeg(inputPath).noVideo().audioCodec('libmp3lame').audioBitrate('96k').format('mp3').on('end', () => resolve(outputPath)).on('error', reject).save(outputPath); });
@@ -66,7 +86,8 @@ app.get('/', (req, res) => res.send('KeMeet AI Backend is Awake and Running!'));
 app.post('/api/transcribe', upload.single('audio'), async (req, res) => {
   let convertedPath;
   try {
-    if (!req.file) return res.status(400).json({ error: 'Choose a supported WEBM, MP3, MP4, WAV, or M4A file.' });
+    if (!req.file) return res.status(400).json({ error: 'Choose a supported WEBM, MP3, MP4, WAV, or M4A file.', code: 'UNSUPPORTED_MEDIA' });
+    mediaDebug({ originalname: req.file.originalname, mimetype: req.file.mimetype, normalizedMimeType: normalizeMimeType(req.file.mimetype), size: req.file.size });
     const language = ['en', 'ms', 'zh'].includes(req.body.language) ? req.body.language : undefined;
     convertedPath = await convertToMp3(req.file.path);
     const transcription = await groq.audio.transcriptions.create({ file: fs.createReadStream(convertedPath), model: 'whisper-large-v3', response_format: 'json', ...(language ? { language } : {}) });
